@@ -1,0 +1,68 @@
+name: finguard
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: bank
+      POSTGRES_DB: bank
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-local-demo-only}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U bank -d bank"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  ml:
+    build: ./ml
+    platform: linux/amd64
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  bank:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/bank
+      DB_PASSWORD: ${DB_PASSWORD:-local-demo-only}
+      ML_URL: http://ml:8000
+    depends_on:
+      postgres: {condition: service_healthy}
+      ml: {condition: service_healthy}
+  web:
+    build: ./frontend
+    ports: ["127.0.0.1:${WEB_PORT:-8088}:80"]
+    depends_on: [bank,ml]
+    healthcheck:
+      test: ["CMD","wget","-qO-","http://127.0.0.1/api/state"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+  simulator:
+    build: ./simulator
+    environment:
+      API: http://bank:8080/api
+      INTERVAL: ${INTERVAL:-0}
+    depends_on:
+      web: {condition: service_healthy}
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    volumes: ["./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+    depends_on: [bank]
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [monitoring]
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-local-demo-only}
+    volumes:
+      - ./ops/datasource.yml:/etc/grafana/provisioning/datasources/prom.yml:ro
+      - ./ops/provider.yml:/etc/grafana/provisioning/dashboards/default.yml:ro
+      - ./ops/bank.json:/dashboards/bank.json:ro
+      - grafana:/var/lib/grafana
+    depends_on: [prometheus]
+volumes:
+  pgdata:
+  grafana:

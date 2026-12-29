@@ -1,0 +1,15 @@
+{
+  "realm":"finguard","enabled":true,"sslRequired":"none","registrationAllowed":false,
+  "clients":[{
+    "clientId":"console","enabled":true,"protocol":"openid-connect",
+    "publicClient":false,"secret":"demo-console-client",
+    "standardFlowEnabled":true,"directAccessGrantsEnabled":false,
+    "redirectUris":["http://localhost:8088/oauth2/callback"],
+    "defaultClientScopes":["profile","email","roles"]
+  }],
+  "users":[{
+    "username":"analyste","email":"analyste@example.test","emailVerified":true,
+    "firstName":"Equipe","lastName":"Risque","enabled":true,
+    "credentials":[{"type":"password","value":"Local-Analyste-42","temporary":false}]
+  }]
+}

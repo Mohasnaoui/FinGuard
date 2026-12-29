@@ -1,0 +1,35 @@
+# Local demo only. Compose v2.24.4+ replaces the normal web port mapping.
+services:
+  web:
+    ports: !reset []
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.2.5
+    command: start-dev --import-realm
+    environment:
+      KC_HOSTNAME: http://localhost:8180
+      KC_HTTP_ENABLED: "true"
+    ports: ["127.0.0.1:8180:8080"]
+    volumes: ["./ops/realm.json:/opt/keycloak/data/import/finguard.json:ro"]
+  login:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.9.0
+    restart: on-failure
+    ports: ["127.0.0.1:8088:4180"]
+    depends_on: [keycloak,web]
+    environment:
+      OAUTH2_PROXY_PROVIDER: oidc
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_CLIENT_ID: console
+      OAUTH2_PROXY_CLIENT_SECRET: demo-console-client
+      OAUTH2_PROXY_COOKIE_SECRET: ${COOKIE_SECRET:?Generate a random session secret before enabling auth}
+      OAUTH2_PROXY_COOKIE_SECURE: "false"
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
+      OAUTH2_PROXY_REDIRECT_URL: http://localhost:8088/oauth2/callback
+      OAUTH2_PROXY_EMAIL_DOMAINS: example.test
+      OAUTH2_PROXY_SKIP_OIDC_DISCOVERY: "true"
+      OAUTH2_PROXY_OIDC_ISSUER_URL: http://localhost:8180/realms/finguard
+      OAUTH2_PROXY_LOGIN_URL: http://localhost:8180/realms/finguard/protocol/openid-connect/auth
+      OAUTH2_PROXY_REDEEM_URL: http://keycloak:8080/realms/finguard/protocol/openid-connect/token
+      OAUTH2_PROXY_OIDC_JWKS_URL: http://keycloak:8080/realms/finguard/protocol/openid-connect/certs
+      OAUTH2_PROXY_PROFILE_URL: http://keycloak:8080/realms/finguard/protocol/openid-connect/userinfo
+      OAUTH2_PROXY_UPSTREAMS: http://web:80/
+      OAUTH2_PROXY_CODE_CHALLENGE_METHOD: S256

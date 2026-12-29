@@ -1,0 +1,12 @@
+.env
+*.log
+.venv/
+target/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+.ruff_cache/
+.DS_Store

@@ -1,0 +1,32 @@
+name: FinGuard
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      API: http://127.0.0.1:8088/api
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate the optional stack
+        run: |
+          export COOKIE_SECRET=$(openssl rand -hex 16)
+          docker compose -f compose.yaml -f compose.auth.yaml -f compose.data.yaml -f compose.training.yaml --profile monitoring config --quiet
+          python -m compileall -q data tests ml simulator
+      - name: Build and wait for the API
+        run: |
+          docker compose build
+          docker compose up -d --wait --wait-timeout 180 web
+          curl -fsS http://127.0.0.1:8088/model
+      - name: Verify the ledger and model
+        run: |
+          python tests/acceptance.py
+          docker compose exec -T ml python validate.py
+          docker compose stop ml
+          python tests/offline.py
+      - if: failure()
+        run: docker compose logs --tail=100
+      - if: always()
+        run: docker compose down

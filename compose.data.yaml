@@ -1,0 +1,79 @@
+x-bridge: &bridge
+  build: ./data
+  restart: on-failure
+  depends_on:
+    lake-init: {condition: service_completed_successfully}
+    kafka: {condition: service_started}
+    bank: {condition: service_started}
+    minio: {condition: service_started}
+    neo4j: {condition: service_started}
+    redis: {condition: service_started}
+  volumes: [lake:/lake]
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    volumes: [kafka:/tmp/kraft-combined-logs]
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes: [redis:/data]
+  neo4j:
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: neo4j/${GRAPH_PASSWORD:-local-demo-only}
+    ports: ["127.0.0.1:7474:7474","127.0.0.1:7687:7687"]
+    volumes: [graph:/data]
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: finguard
+      MINIO_ROOT_PASSWORD: ${LAKE_PASSWORD:-local-demo-only}
+    ports: ["127.0.0.1:9001:9001"]
+    volumes: [objects:/data]
+  lake-init:
+    image: alpine:3.21
+    command: sh -c "mkdir -p /lake/bronze && chown 185:0 /lake"
+    volumes: [lake:/lake]
+  publisher:
+    <<: *bridge
+    environment:
+      JOB: publish
+      DB_PASSWORD: ${DB_PASSWORD:-local-demo-only}
+  projections:
+    <<: *bridge
+    environment:
+      JOB: consume
+      LAKE_PASSWORD: ${LAKE_PASSWORD:-local-demo-only}
+      GRAPH_PASSWORD: ${GRAPH_PASSWORD:-local-demo-only}
+  archive:
+    <<: *bridge
+    environment:
+      JOB: sync
+      LAKE_PASSWORD: ${LAKE_PASSWORD:-local-demo-only}
+  spark:
+    image: apache/spark:3.5.5-python3
+    depends_on:
+      lake-init: {condition: service_completed_successfully}
+    volumes:
+      - lake:/lake
+      - ./data/stream.py:/opt/jobs/stream.py:ro
+    entrypoint: ["/opt/spark/bin/spark-submit","--master","local[2]","/opt/jobs/stream.py"]
+volumes:
+  lake:
+  kafka:
+  graph:
+  objects:
+  redis:
